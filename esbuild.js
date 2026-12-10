@@ -29,4 +29,5 @@ if (process.argv.length > 2 && process.argv[2] === '--watch') {
 
 start(watch).catch((e) => {
 	console.error(e)
+	process.exitCode = 1
 })
