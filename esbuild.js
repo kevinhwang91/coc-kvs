@@ -1,33 +1,27 @@
-async function start(watch) {
-	await require('esbuild').build({
+const esbuild = require('esbuild')
+
+async function start() {
+	const watch = process.argv.includes('--watch')
+	const options = {
 		entryPoints: ['src/index.ts'],
 		bundle: true,
-		watch,
 		minify: process.env.NODE_ENV === 'production',
 		sourcemap: process.env.NODE_ENV === 'development',
-		mainFields: ['module', 'main'],
+		logLevel: watch ? 'info' : 'warning',
 		external: ['coc.nvim'],
 		platform: 'node',
-		target: 'node12.12',
+		target: 'node24',
 		outfile: 'lib/index.js',
-	})
-}
-
-let watch = false
-if (process.argv.length > 2 && process.argv[2] === '--watch') {
-	console.log('watching...')
-	watch = {
-		onRebuild(error) {
-			if (error) {
-				console.error('watch build failed:', error)
-			} else {
-				console.log('watch build succeeded')
-			}
-		},
+	}
+	if (watch) {
+		const context = await esbuild.context(options)
+		await context.watch()
+	} else {
+		await esbuild.build(options)
 	}
 }
 
-start(watch).catch((e) => {
-	console.error(e)
+start().catch(error => {
+	console.error(error)
 	process.exitCode = 1
 })

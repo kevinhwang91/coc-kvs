@@ -9,29 +9,26 @@
 		"coc.nvim"
 	],
 	"engines": {
-		"coc": "^0.0.82"
+		"coc": "^0.0.82",
+		"node": ">=24.12.0"
 	},
 	"scripts": {
-		"lint": "eslint src --ext ts",
+		"lint": "oxlint --deny-warnings src esbuild.js test",
+		"typecheck": "tsc --noEmit",
+		"test": "node esbuild.js && node test/headless.cjs",
 		"watch": "node esbuild.js --watch",
 		"build": "node esbuild.js",
 		"prepare": "node esbuild.js"
 	},
 	"devDependencies": {
-		"@types/debounce": "^1.2.1",
-		"@types/node": "12.12.12",
-		"@typescript-eslint/eslint-plugin": "^5.46.0",
-		"@typescript-eslint/parser": "^5.46.0",
-		"coc.nvim": "0.0.83-next.17",
-		"esbuild": "^0.16.4",
-		"eslint": "^8.29.0",
-		"typescript": "^4.9.4"
+		"@types/node": "^24.12.0",
+		"coc.nvim": "0.0.83-next.27",
+		"esbuild": "^0.28.2",
+		"oxlint": "^1.94.0",
+		"typescript": "^6.0.3"
 	},
 	"activationEvents": [
 		"*"
 	],
-	"contributes": {},
-	"dependencies": {
-		"vscode-languageserver-types": "^3.17.2"
-	}
+	"contributes": {}
 }

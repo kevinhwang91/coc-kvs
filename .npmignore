@@ -1,4 +1,5 @@
 src
+test
 node_modules
 tsconfig.json
 *.map
@@ -9,5 +10,3 @@ esbuild.js
 yarn.lock
 yarn-error.log
 .github
-.eslintrc.js
-.prettierrc
