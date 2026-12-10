@@ -1,50 +1,61 @@
 import {
+	CreateFile,
+	DeleteFile,
+	RenameFile,
 	TextDocumentEdit,
-	QuickfixItem,
-	Logger,
-	Neovim,
-	workspace
+	TextEdit,
+	workspace,
+	type Location,
+	type QuickfixItem,
+	type Range,
+	type WorkspaceEdit,
 } from 'coc.nvim'
-import Handler from '.'
-import { byteIndex } from '../utils/strings'
+import { getAppliedEditRanges } from '../utils/position'
 
-var log: Logger
+interface EditState {
+	edit: WorkspaceEdit
+	applied: boolean
+}
 
-export default class Rename {
-	constructor(private nvim: Neovim, private handler: Handler) {
-		log = this.handler.logger
-	}
+function getLastAppliedEdit(): WorkspaceEdit | undefined {
+	// Coc exposes workspace.inspectEdit but has no public getter for the last edit.
+	const files = (workspace as unknown as { files?: { editState?: EditState } }).files
+	const state = files?.editState
+	return state?.applied ? state.edit : undefined
+}
 
-	public async editStateToQuickfixItems(): Promise<QuickfixItem[] | undefined> {
-		let items: QuickfixItem[] = []
-		// @ts-expect-error
-		let textDocumentEdits = workspace.files.editState?.edit.documentChanges as TextDocumentEdit[]
-		if (!textDocumentEdits || textDocumentEdits.length < 2) {
-			return
-		}
-		let first = textDocumentEdits[0].textDocument.uri
-		if (textDocumentEdits.every((o) => { o.textDocument.uri == first })) {
-			return
-		}
-		for (const edit of textDocumentEdits) {
-			let { textDocument, edits } = edit
-			let doc = workspace.getDocument(textDocument.uri)
-			let bufnr = doc.bufnr
-			let lines = doc.textDocument.lines
-			for (const edit of edits) {
-				let { range } = edit
-				let { start, end } = range
-				let text = lines[start.line]
-				items.push({
-					bufnr,
-					lnum: start.line + 1,
-					end_lnum: end.line + 1,
-					col: byteIndex(text, start.character) + 1,
-					end_col: byteIndex(lines[end.line], end.character) + 1,
-					text
-				})
+export async function editStateToQuickfixItems(): Promise<ReadonlyArray<QuickfixItem> | undefined> {
+	const edit = getLastAppliedEdit()
+	if (!edit) return
+
+	const changes = edit.documentChanges ?? Object.entries(edit.changes ?? {}).map(
+		([uri, edits]) => TextDocumentEdit.create({ uri, version: null }, edits)
+	)
+	const rangesByUri = new Map<string, Range[]>()
+	for (const change of changes) {
+		if (TextDocumentEdit.is(change)) {
+			const { textDocument: { uri }, edits } = change
+			if (edits.length === 0) continue
+			if (edits.every(TextEdit.is)) {
+				rangesByUri.set(uri, getAppliedEditRanges(edits, rangesByUri.get(uri)))
+			} else {
+				// A snippet's expansion and indentation depend on editor state.
+				rangesByUri.delete(uri)
 			}
+		} else if (RenameFile.is(change)) {
+			const ranges = rangesByUri.get(change.oldUri)
+			rangesByUri.delete(change.oldUri)
+			rangesByUri.delete(change.newUri)
+			if (ranges) rangesByUri.set(change.newUri, ranges)
+		} else if (DeleteFile.is(change) || (CreateFile.is(change) && change.options?.overwrite)) {
+			rangesByUri.delete(change.uri)
 		}
-		return items
 	}
+	if (rangesByUri.size < 2) return
+
+	const locations: Location[] = []
+	for (const [uri, ranges] of rangesByUri) {
+		for (const range of ranges) locations.push({ uri, range })
+	}
+	return workspace.getQuickfixList(locations)
 }
